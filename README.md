@@ -71,6 +71,10 @@ limits and its text on the page. The protocol follows FFBeast's
 [WebHID port](https://github.com/shubham0x13/ffbeast-wheel-webhid-api), which covers the
 settings added in RC.26.1.1.
 
+## Contributing
+
+Pull requests are closed. For bugs and ideas, please [open an issue](https://github.com/loom-racing/loom-plugin-ffbeast/issues).
+
 ## Licence
 
 [MIT](LICENSE)
