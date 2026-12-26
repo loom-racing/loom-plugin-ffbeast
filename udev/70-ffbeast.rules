@@ -1,0 +1,2 @@
+# Let the logged-in user configure FFBeast wheels (loom-plugin-ffbeast).
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="045b", ATTRS{idProduct}=="59d7", TAG+="uaccess"

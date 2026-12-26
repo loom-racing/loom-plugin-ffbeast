@@ -1,0 +1,167 @@
+<link rel="stylesheet" href="static/wheel.css">
+<script>window.ffbeast = { fields: {{.Fields}}, maxTest: {{.MaxTest}} };</script>
+<script src="static/wheel.js"></script>
+
+<div class="fw" x-data="ffbeastWheel(window.ffbeast)" @keydown.escape.window="stopTest(true)"
+  @keydown.space.window.capture.prevent="$event.repeat || emergencyStop()" @keyup.space.window.capture.prevent x-cloak>
+  <div class="fw-panic" x-show="v.connected || stopError">
+    <button class="fw-panic-button" @click="emergencyStop()">STOP MOTOR <span class="kbd">Space</span></button>
+    <div class="fw-banner fw-error" x-show="stopError" role="alert"><strong x-text="stopError"></strong><button class="btn" @click="stopError = ''">Dismiss</button></div>
+    <div class="fw-banner" x-show="v.stopped && !stopError" role="status">
+      <span><strong>The motor is off.</strong>
+        <span x-text="directionsChanged() ? 'Directions changed. Turn it on at 10%, then turn gently to the soft stop: it should push back towards the center.' : 'You can fix settings now, or use Undo.'"></span>
+        The wheel feels heavier to turn while it's stopped.</span>
+      <button class="btn" :disabled="busy" @click="$refs.resume.showModal()">Turn motor on…</button>
+    </div>
+  </div>
+  <header class="fw-row fw-between">
+    <div>
+      <h1 class="page-title">Wheel</h1>
+      <p class="fw-muted">
+        <span class="fw-dot" :class="v.connected && online && 'fw-on'"></span>
+        <span x-text="statusText()"></span>
+      </p>
+    </div>
+    <div class="fw-row" x-show="v.connected">
+      <label class="fw-muted" for="fw-preset">Preset</label>
+      <select id="fw-preset" class="input" x-model="preset" :disabled="!v.presets.length">
+        <option value="" x-text="v.presets.length ? 'Choose…' : 'None saved'"></option>
+        <template x-for="p in v.presets" :key="p"><option :value="p" x-text="p"></option></template>
+      </select>
+      <button class="btn" :disabled="!preset || v.locked || v.stopped || busy" @click="act('presets/load', { name: preset }, 'Loaded ' + preset)">Load</button>
+      <button class="btn" :disabled="v.stopped || busy" @click="savePreset()">Save as…</button>
+      <button class="btn" :disabled="!preset || busy" @click="deletePreset()">Delete</button>
+    </div>
+  </header>
+
+  <div class="fw-banner fw-error" x-show="error" role="alert">
+    <span x-text="error"></span><button class="btn" @click="error = ''">Dismiss</button>
+  </div>
+  <div class="fw-banner" x-show="v.locked">
+    <span>Firmware <span class="code" x-text="v.firmware"></span> hasn't been checked with this plugin. Its settings may be stored differently, so changing them could make the wheel behave unexpectedly.</span>
+    <button class="btn" @click="act('confirm-firmware')">Allow changes anyway</button>
+  </div>
+  <div class="card" x-show="!v.connected">
+    <p x-text="v.rebooting ? 'The wheel is restarting. Keep your hands off it.' : 'Plug in the wheel and turn on its power supply. This page connects by itself.'"></p>
+  </div>
+
+  <template x-if="v.connected && v.settings">
+    <div class="fw-stack">
+      <div class="fw-grid">
+        <section class="card">
+          <h2 class="card-title">Live</h2>
+          <div class="fw-live">
+            <svg viewBox="-60 -60 120 120" class="fw-dial" role="img" :aria-label="'Wheel at ' + live.angle + ' degrees'">
+              <g :transform="'rotate(' + live.angle + ')'">
+                <circle r="50" fill="none" stroke="currentColor" stroke-width="8"></circle>
+                <path d="M-46 0H-13M13 0H46M0 13V46" stroke="currentColor" stroke-width="7"></path>
+                <circle r="13" fill="currentColor"></circle>
+                <path d="M-6 -50H6" class="fw-mark" stroke-width="9"></path>
+              </g>
+            </svg>
+            <div class="fw-grow">
+              <div class="fw-row fw-between">
+                <span class="fw-big" x-text="live.angle.toFixed(1) + '°'"></span>
+                <button class="btn" :disabled="v.locked || busy" @click="act('center', {}, 'This position is now the center')">Set as center</button>
+              </div>
+              <div class="fw-row fw-between fw-muted"><span>Motor force</span><span class="fw-num" x-text="Math.round(live.torque * 100) + '%'"></span></div>
+              <svg viewBox="0 0 300 80" preserveAspectRatio="none" class="fw-graph" role="img" aria-label="Motor force over the last 10 seconds">
+                <path d="M0 40H300" class="fw-axis"></path><path :d="graph" class="fw-line"></path>
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">Test forces</h2>
+          <label class="fw-row fw-between" for="fw-strength"><span>Strength</span><span class="fw-num" x-text="strength + '%'"></span></label>
+          <input id="fw-strength" type="range" min="1" :max="maxTest" x-model.number="strength" @input="stopTest()">
+          <div class="fw-row fw-wrap">
+            <template x-for="t in tests" :key="t.kind">
+              <button class="btn" :class="v.test?.kind === t.kind && 'btn-primary'" :disabled="!!testBlocked() || busy" @click="startTest(t.kind)" x-text="t.label"></button>
+            </template>
+          </div>
+          <button class="btn fw-stop" :class="(v.test || starting) && 'fw-stop-on'" @click="stopTest(true)">Stop <span class="kbd">Esc</span></button>
+          <p class="fw-muted" x-text="testBlocked() || testHelp()"></p>
+        </section>
+      </div>
+
+      <div class="fw-tabs" role="tablist">
+        <template x-for="t in tabs" :key="t.id">
+          <button role="tab" :aria-selected="tab === t.id" :class="tab === t.id && 'fw-tab-on'" @click="tab = t.id">
+            <span x-text="t.label"></span><span class="fw-count" x-show="unsavedIn(t.id)" x-text="unsavedIn(t.id)"></span>
+          </button>
+        </template>
+      </div>
+
+      <template x-for="s in sections()" :key="s.title">
+        <section class="card">
+          <h2 class="card-title" x-text="s.title"></h2>
+          <p class="fw-muted fw-gap" x-show="s.help" x-text="s.help"></p>
+          <button class="btn fw-gap" x-show="s.motor && !motor" @click="unlockMotor()">Edit motor setup</button>
+          <div class="fw-gap" x-show="s.directions">
+            <div class="fw-banner fw-gap" x-show="!v.stopped"><span>Stop the motor to change these.</span></div>
+            <div class="fw-row fw-wrap">
+              <button class="btn" :disabled="!v.stopped || v.locked || busy" @click="act('reverse-steering', {}, 'Steering reversed')">Reverse steering</button>
+              <span class="fw-muted">Steering is now <span x-text="v.settings.encoder_direction[0] === 1 ? 'normal' : 'inverted'"></span>.</span>
+            </div>
+            <p class="fw-muted fw-small">For when games steer the wrong way but the soft stop pushes back correctly. It reverses the steering and all forces together.</p>
+          </div>
+          <div :class="s.compact ? 'fw-pins' : 'fw-fields'">
+            <template x-for="c in s.controls" :key="c.id">
+              <div class="fw-field" :class="{ 'fw-changed': isUnsaved(c), 'fw-pressed': c.f.key === 'button_mode' && live.buttons.includes(c.i) }">
+                <div class="fw-row fw-between">
+                  <label :for="c.id"><span x-text="c.label"></span> <span class="fw-tag" x-show="c.f.reboot && isUnsaved(c)">after reboot</span></label>
+                  <template x-if="!c.f.options">
+                    <span class="fw-row fw-tight"><input type="number" class="input fw-number" :aria-label="c.label" :min="c.f.min" :max="c.f.max" :disabled="off(c)"
+                      :value="shown(c)" @change="commit(c, $event.target)"><span class="fw-unit" x-text="(c.f.unit || '').trim()"></span></span>
+                  </template>
+                  <template x-if="c.f.options">
+                    <select class="input" :id="c.id" :disabled="off(c)" @change="commit(c, $event.target)">
+                      <template x-for="o in c.f.options" :key="o.value"><option :value="o.value" :selected="o.value === value(c)" x-text="o.label"></option></template>
+                    </select>
+                  </template>
+                </div>
+                <template x-if="!c.f.options && c.f.max <= 1080">
+                  <input type="range" :id="c.id" :min="c.f.min" :max="c.f.max" :disabled="off(c)" :value="shown(c)" @input="drag[c.id] = +$event.target.value" @change="commit(c, $event.target)">
+                </template>
+                <p class="fw-muted fw-small" x-show="c.f.help" x-text="c.f.help"></p>
+              </div>
+            </template>
+          </div>
+        </section>
+      </template>
+
+      <footer class="fw-footer">
+        <span role="status" x-text="notice || (v.unsaved.length ? v.unsaved.length + (v.unsaved.length === 1 ? ' change' : ' changes') + ' not saved to the wheel' : 'No changes since the wheel connected')"></span>
+        <span class="fw-row">
+          <button class="btn" :disabled="!v.unsaved.length || v.locked || busy || (directionsChanged() && !v.stopped)" :title="directionsChanged() && !v.stopped ? 'Stop the motor first: this changes the directions back' : ''" @click="act('undo', {}, 'Changes undone')">Undo</button>
+          <button class="btn" :disabled="v.locked || busy" @click="ask('reboot')">Reboot</button>
+          <button class="btn btn-primary" :disabled="v.locked || v.stopped || busy" @click="ask('save')">Save and reboot wheel</button>
+        </span>
+      </footer>
+    </div>
+  </template>
+
+  <dialog x-ref="resume" class="card fw-dialog">
+    <h2 class="fw-dialog-title">Turn the motor back on?</h2>
+    <p>If the setting that caused the problem is still wrong, the wheel will move again. Take your hands off it and be ready to press Space.</p>
+    <div class="fw-row fw-end">
+      <button class="btn" autofocus @click="$refs.resume.close()">Cancel</button>
+      <button class="btn" x-show="v.power > 10" @click="resume(true)" x-text="'Turn on at ' + v.power + '%'"></button>
+      <button class="btn btn-primary" @click="resume(false)" x-text="'Turn on at ' + Math.min(v.power, 10) + '%'"></button>
+    </div>
+  </dialog>
+
+  <dialog x-ref="confirm" class="card fw-dialog">
+    <h2 class="fw-dialog-title" x-text="asking === 'save' ? 'Save and reboot the wheel?' : 'Reboot without saving?'"></h2>
+    <p x-show="asking === 'reboot' && v.unsaved.length">Changes you haven't saved will be lost.</p>
+    <p x-show="v.stopped">The motor turns back on with the saved settings.</p>
+    <p>The motor moves the wheel slightly as it starts, and the position it starts in becomes the center. Close any game, point the wheel straight ahead and let go of it.</p>
+    <p class="fw-muted">The wheel is now at <span class="fw-num" x-text="live.angle.toFixed(1) + '°'"></span>.</p>
+    <div class="fw-row fw-end">
+      <button class="btn" autofocus @click="$refs.confirm.close()">Cancel</button>
+      <button class="btn btn-primary" @click="$refs.confirm.close(); act(asking)" x-text="asking === 'save' ? 'Save and reboot' : 'Reboot'"></button>
+    </div>
+  </dialog>
+</div>
