@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/loom-racing/loom v0.0.0-20261226203710-fde3ee7196f9
+	github.com/loom-racing/loom v0.0.0-20261226204301-aed2779a9744
 	golang.org/x/sys v0.51.0
 )
 
