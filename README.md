@@ -18,7 +18,7 @@ It doesn't activate licences or flash firmware, and never reads the licence key.
 
 ```nix
 # flake inputs
-loom-plugin-ffbeast.url = "git+ssh://git@github.com/loom-racing/loom-plugin-ffbeast";
+loom-plugin-ffbeast.url = "github:loom-racing/loom-plugin-ffbeast";
 
 # NixOS
 services.loom.plugins = [ inputs.loom-plugin-ffbeast.packages.${system}.default ];
@@ -70,3 +70,7 @@ limits and its text on the page. The protocol follows FFBeast's
 [documentation](https://ffbeast.github.io/docs/en/wheel_programming.html) and the
 [WebHID port](https://github.com/shubham0x13/ffbeast-wheel-webhid-api), which covers the
 settings added in RC.26.1.1.
+
+## Licence
+
+[MIT](LICENSE)
